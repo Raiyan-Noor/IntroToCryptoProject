@@ -1,0 +1,181 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Bonus · Substitution breaker · CSE721 cryptography project</title>
+<meta name="description" content="Live demo: a monoalphabetic substitution cipher broken from the ciphertext alone with frequency analysis and quadgram hill climbing.">
+<link rel="preload" href="assets/fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/datasheet.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header id="top"></header>
+<main class="wrap">
+  <div class="phead">
+    <div>
+      <span class="phead__tag">Bonus</span>
+      <h1>Breaking the substitution cipher</h1>
+      <p class="phead__ask">Break a classical substitution cipher. <b>Assumption:</b> ciphertext-only attack on English text; only letters are substituted, spaces and punctuation are kept.</p>
+    </div>
+    <nav class="jump" aria-label="On this page"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#measure">Measurements</a><a href="#code">Code</a></nav>
+  </div>
+
+  <section class="demo" id="demo">
+    <div class="demo__head">
+      <div class="demo__title"><span class="live">Live</span>Recover the key from the ciphertext alone</div>
+      <div class="btn-row">
+        <select id="sp-speed" aria-label="Animation speed"><option value="150">Slow</option><option value="900" selected>Fast</option><option value="0">Instant</option></select>
+        <button class="btn" id="sp-enc" type="button">New key and encrypt</button>
+        <button class="btn btn--go" id="sp-go" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Break it</button>
+      </div>
+    </div>
+    <div class="demo__body">
+      <div class="grid-2">
+        <label class="field"><span class="lbl">Plaintext (used only to encrypt and to grade)</span><textarea id="sp-pt" rows="5"></textarea></label>
+        <label class="field"><span class="lbl">Ciphertext (all the breaker sees; you can paste your own)</span><textarea id="sp-ct" rows="5"></textarea></label>
+      </div>
+      <div id="sp-status" style="margin-top:12px"></div>
+      <div class="breaker">
+        <div>
+          <p class="lbl" style="margin:14px 0 6px">Breaker's current decryption <span class="muted" style="text-transform:none;letter-spacing:0;font-weight:500">· orange letters are still wrong</span></p>
+          <div class="plain-out" id="sp-out" aria-live="off"></div>
+          <dl class="kv" id="sp-stats" style="margin-top:12px"></dl>
+        </div>
+        <div>
+          <p class="lbl" style="margin:14px 0 6px">Fitness while climbing · higher is more English</p>
+          <div id="ch-climb"></div>
+        </div>
+      </div>
+      <p class="lbl" style="margin:16px 0 6px">Key: plaintext letter → cipher letter</p>
+      <div class="keymap-wrap"><div class="keymap" id="sp-keymap"></div></div>
+    </div>
+    <div class="demo__foot">Orange in the key row: recovered wrongly. Grey: letter absent from the text, so it cannot be recovered and does not matter.</div>
+  </section>
+
+  <section class="blk" id="how">
+    <h2>How it works</h2>
+    <p class="lead">The key space is huge, but the cipher keeps the statistics of English: E is still the most common symbol and THE still appears everywhere. The breaker turns that leak into a search.</p>
+    <div class="nums">
+      <div><b>26! ≈ 2<sup>88</sup></b><span>possible keys, more than DES's 2<sup>56</sup></span></div>
+      <div><b>1.3 × 10<sup>10</sup> years</b><span>to try them all at 10<sup>9</sup> keys per second</span></div>
+      <div><b>≈ 28 letters</b><span>unicity distance: beyond this only one key gives English</span></div>
+    </div>
+
+    <div class="cards cards--stack" style="margin-top:22px">
+      <article class="card">
+        <div class="card__head"><h3>Step 1 · Frequency analysis</h3><span class="meta">first guess</span></div>
+        <div class="card__body">
+          <div class="charts-2">
+            <figure style="margin:0"><p class="cond-line">English letter frequencies (training corpus, 3.18 million letters)</p><div id="ch-english"></div></figure>
+            <figure style="margin:0"><p class="cond-line" id="rank-cond">Sorted by frequency: English vs this ciphertext</p><div id="ch-rank"></div></figure>
+          </div>
+          <ul class="points">
+            <li>Map the commonest cipher letter to E, the next to T, and so on.</li>
+            <li>Gets the top letters right but confuses close neighbours (H, R, S, N, I). On its own it reads badly; it is the starting point for step 3.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="card card--row">
+        <div class="card__head"><h3>Step 2 · Score: how English is a guess?</h3><span class="meta">quadgram fitness</span></div>
+        <div class="card__body">
+          <div class="formula">fitness = Σ log<sub>10</sub> P(q) <span>over every 4-letter sequence q of the decryption</span></div>
+          <ul class="points">
+            <li>P(q) comes from five public-domain novels. Unseen quadgrams get a small floor value.</li>
+            <li>Per quadgram: real English ≈ −4.2, frequency-analysis guess ≈ −6.7, random letters ≈ −8.1.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="card card--row">
+        <div class="card__head"><h3>Step 3 · Hill climbing with restarts</h3><span class="meta">the search</span></div>
+        <div class="card__body">
+          <div class="fig-frame" data-diagram="hill-climb"></div>
+          <ul class="points">
+            <li>Swap two letters of the key; keep the swap if the fitness goes up.</li>
+            <li>When 1200 swaps in a row fail, restart from a random key to escape a local maximum.</li>
+            <li>Stop when 3 climbs agree on the best fitness (at most 40 climbs).</li>
+          </ul>
+        </div>
+      </article>
+    </div>
+
+    <h3 class="sub">Special case: the Caesar shift</h3>
+    <div class="panel">
+      <div class="panel__head"><h4>Only 25 keys, so score every one with <i class="nc">χ²</i> against English</h4>
+        <label class="field" style="grid-auto-flow:column;align-items:center;gap:10px"><span class="lbl">Shift</span><input type="range" id="cz-shift" min="1" max="25" value="7" style="width:160px"><b id="cz-val">7</b></label>
+      </div>
+      <div class="panel__body">
+        <dl class="kv" id="cz-out" style="margin-bottom:10px"></dl>
+        <div id="ch-chi"></div>
+      </div>
+    </div>
+  </section>
+
+  <section class="blk" id="measure">
+    <h2>Measurements</h2>
+    <p class="lead">How much ciphertext does the attack need? Eight passages from a novel the model was <b>not</b> trained on are cut to each length, encrypted with fresh random keys and broken.</p>
+    <div class="panel">
+      <div class="panel__head"><h4>Success rate vs ciphertext length</h4>
+        <div class="btn-row"><button class="btn btn--go" id="run" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Run</button><button class="btn" id="stop" type="button" disabled>Stop</button></div>
+      </div>
+      <div class="panel__body"><div id="status"></div></div>
+    </div>
+    <figure><p class="cond-line">Mean over held-out passages · log length axis</p><div id="ch-acc"></div></figure>
+    <h3 class="sub">What this run shows</h3>
+    <div id="findings-out"><p class="muted">Run the experiment: the findings are written from your numbers.</p></div>
+    <details class="more"><summary>All results</summary><div class="tbl-wrap" id="acc-table"><table><tbody><tr><td class="muted">No results yet.</td></tr></tbody></table></div></details>
+  </section>
+
+  <section class="blk" id="code">
+    <h2>Code</h2>
+    <p class="lead">Pseudocode first; the second tab prints the JavaScript this page runs.</p>
+    <div class="listing" data-title="Step 1: frequency-analysis key" data-src="CL.subst.frequencyKey">
+<script type="text/plain">
+function FrequencyKey(C)                  // C: ciphertext letters
+  cipherOrder  ← letters sorted by count in C, most common first
+  englishOrder ← E T A O I N S H R D L U …  (from the corpus)
+  for r ← 1 to 26 do
+    dec[cipherOrder[r]] ← englishOrder[r] // r-th commonest ↦ r-th commonest
+  return dec
+</script>
+    </div>
+    <div class="listing" data-title="Step 2: quadgram fitness" data-src="CL.subst.score">
+<script type="text/plain">
+function Fitness(C, dec)                  // dec: cipher letter ↦ plaintext letter
+  s ← 0
+  for i ← 1 to |C| − 3 do
+    q ← dec[C[i]] dec[C[i+1]] dec[C[i+2]] dec[C[i+3]]
+    s ← s + log10 P(q)                    // table lookup: 26⁴ = 456 976 entries
+  return s
+</script>
+    </div>
+    <div class="listing" data-title="Step 3: hill climbing with random restarts" data-src="CL.subst.Solver.prototype.step,CL.subst.Solver.prototype._endClimb">
+<script type="text/plain">
+function Break(C)
+  parent ← FrequencyKey(C);  best ← parent
+  repeat
+    stale ← 0
+    while stale < 1200 do                 // until 1200 swaps in a row fail
+      child ← parent with two random letters swapped
+      if Fitness(C, child) > Fitness(C, parent) then parent ← child; stale ← 0
+      else stale ← stale + 1
+    if Fitness(parent) > Fitness(best) then best ← parent
+    parent ← random key                    // restart: escape the local maximum
+  until 3 climbs reach the same best fitness, or 40 climbs
+  return best
+</script>
+    </div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<script src="assets/js/core/util.js"></script>
+<script src="assets/js/data/english-ngrams.js"></script>
+<script src="assets/js/core/substitution.js"></script>
+<script src="assets/js/tasks.js"></script>
+<script src="assets/js/ui/ui.js"></script>
+<script src="assets/js/ui/charts.js"></script>
+<script src="assets/js/ui/diagrams.js"></script>
+<script src="assets/js/pages/substitution.js"></script>
+</body>
+</html>

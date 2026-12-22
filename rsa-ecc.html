@@ -1,0 +1,260 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Q2 · RSA vs ECC · CSE721 cryptography project</title>
+<meta name="description" content="Live demo: RSA and elliptic-curve keys generated from scratch at the same security level, then used to encrypt and sign. Key size and speed compared at five NIST levels.">
+<link rel="preload" href="assets/fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="assets/css/datasheet.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+</head>
+<body>
+<header id="top"></header>
+<main class="wrap">
+  <div class="phead">
+    <div>
+      <span class="phead__tag">Question 2</span>
+      <h1>RSA vs ECC</h1>
+      <p class="phead__ask">How do RSA and elliptic-curve configurations compare in key size and operation time at comparable security levels? <b>Both are implemented from scratch, with no crypto library.</b></p>
+    </div>
+    <nav class="jump" aria-label="On this page"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#measure">Measurements</a><a href="#code">Code</a></nav>
+  </div>
+
+  <section class="demo" id="demo">
+    <div class="demo__head">
+      <div class="demo__title"><span class="live">Live</span>Same security, two algorithms</div>
+      <button class="btn btn--go" id="pg-go" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Generate keys and run</button>
+    </div>
+    <div class="demo__bar">
+      <label class="field field--fix"><span class="lbl">Security level</span><select id="pg-level">
+        <option value="80">80-bit · RSA-1024 vs secp160r1</option>
+        <option value="112" selected>112-bit · RSA-2048 vs P-224</option>
+        <option value="128">128-bit · RSA-3072 vs P-256</option>
+        <option value="192">192-bit · RSA-7680 vs P-384 (bundled RSA key)</option>
+        <option value="256">256-bit · RSA-15360 vs P-521 (bundled RSA key)</option>
+      </select></label>
+      <label class="field"><span class="lbl">Message to encrypt and sign</span><input type="text" id="pg-in" value="Elliptic curves give the same security as RSA with much shorter keys."></label>
+    </div>
+    <div class="demo__body">
+      <div class="keys">
+        <div class="keys__col">
+          <div class="keys__head"><b id="k-rsa-name">RSA</b><span id="k-rsa-bits"></span></div>
+          <div class="keyhex" id="k-rsa"></div>
+        </div>
+        <div class="keys__col keys__col--ecc">
+          <div class="keys__head"><b id="k-ecc-name">ECC</b><span id="k-ecc-bits"></span></div>
+          <div class="keyhex" id="k-ecc"></div>
+        </div>
+      </div>
+      <div class="tbl-wrap cmp" id="cmp"></div>
+      <div id="pg-status"></div>
+    </div>
+    <div class="demo__foot">Public keys shown in hex at true relative size. RSA: Miller–Rabin primes, OAEP, CRT, PKCS#1 signatures. ECC: EC-ElGamal encryption, ECDSA signatures. All on JavaScript <code>BigInt</code>.</div>
+  </section>
+
+  <section class="blk" id="how">
+    <h2>How it works</h2>
+    <p class="lead">RSA's security rests on <b>factoring</b> n = p·q; ECC's on the <b>discrete logarithm</b> on a curve: given Q = d·G, find d. Factoring has a sub-exponential attack, so RSA keys must grow fast. The curve problem only has generic √n attacks, so an ECC key needs just twice the security level in bits.</p>
+    <div class="cards cards--stack">
+      <article class="card card--row">
+        <div class="card__head"><h3>RSA</h3><span class="meta">modular exponentiation mod n</span></div>
+        <div class="card__body">
+          <div class="fig-frame" data-diagram="rsa-flow"></div>
+          <ul class="points">
+            <li>Key generation: two random primes found with <b>Miller–Rabin</b>. Slow, and slower as keys grow.</li>
+            <li>Encrypt / verify: m<sup>e</sup> mod n with e = 65537, just 17 multiplications: <b>fast</b>.</li>
+            <li>Decrypt / sign: c<sup>d</sup> with a full-length d: <b>slow</b>. The CRT trick makes it about 3–4× faster.</li>
+          </ul>
+        </div>
+      </article>
+      <article class="card card--row">
+        <div class="card__head"><h3>ECC</h3><span class="meta">scalar multiplication k·G on a curve</span></div>
+        <div class="card__body">
+          <div class="fig-frame" data-diagram="ecc-flow"></div>
+          <ul class="points">
+            <li>Key generation: a random scalar d and one multiplication Q = d·G: <b>fast</b>.</li>
+            <li>k·G by double-and-add, the same idea as square-and-multiply, on numbers 6–30× shorter than RSA's.</li>
+            <li>Encryption: EC-ElGamal (C<sub>1</sub>, C<sub>2</sub>) = (k·G, M + k·Q). Signatures: ECDSA.</li>
+          </ul>
+        </div>
+      </article>
+    </div>
+
+    <h3 class="sub">Point addition: drag P and Q</h3>
+    <div class="cards">
+      <article class="card">
+        <div class="card__head"><h3 class="nc">y² = x³ − 2x + 2 over the reals</h3></div>
+        <div class="card__body">
+          <div id="ec-real" style="touch-action:none"></div>
+          <label class="chk" style="margin-top:12px"><input type="checkbox" id="ec-double">Double P (tangent line)</label>
+          <dl class="kv" id="ec-real-out" style="margin-top:12px"></dl>
+        </div>
+      </article>
+      <article class="card">
+        <div class="card__head"><h3 class="nc">The same rule over F<sub>97</sub></h3></div>
+        <div class="card__body">
+          <div id="ec-finite"></div>
+          <label class="field" style="margin:12px 0"><span class="lbl">Scalar <i class="nc">k</i>: path G, 2G, … k·G</span><input type="range" id="ec-k" min="1" max="20" value="6"></label>
+          <dl class="kv" id="ec-finite-out"></dl>
+        </div>
+      </article>
+    </div>
+
+    <h3 class="sub">Key size needed for the same security</h3>
+    <figure style="margin-top:0"><p class="cond-line">NIST SP 800-57 comparable strengths · bits · log scale</p><div class="fig-frame"><div id="ch-keysize"></div></div></figure>
+  </section>
+
+  <section class="blk" id="measure">
+    <h2>Measurements</h2>
+    <p class="lead">For each level: RSA key generation is timed over three runs (the prime search is random), then every operation is timed on a 16-byte message, the size of an AES key. The 192- and 256-bit RSA keys took minutes to generate, so they were made offline with the same code and are bundled.</p>
+    <div class="panel">
+      <div class="panel__head"><h4>Benchmark</h4>
+        <div class="btn-row">
+          <div class="checks" id="levels-ck"></div>
+          <button class="btn btn--go" id="run" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Run</button><button class="btn" id="stop" type="button" disabled>Stop</button>
+        </div>
+      </div>
+      <div class="panel__body"><div id="status"></div></div>
+    </div>
+    <figure><p class="cond-line">Key generation · log scale · † RSA key generated offline</p><div id="ch-keygen"></div></figure>
+    <div class="charts-2">
+      <figure><p class="cond-line">Encrypt and decrypt one block · RSA-OAEP vs EC-ElGamal · log scale</p><div id="ch-encdec"></div></figure>
+      <figure><p class="cond-line">Sign and verify · RSA PKCS#1 v1.5 vs ECDSA · log scale</p><div id="ch-sign"></div></figure>
+    </div>
+    <h3 class="sub">What this run shows</h3>
+    <div id="findings-out"><p class="muted">Run the benchmark: the findings are written from your numbers.</p></div>
+    <details class="more"><summary>All measurements</summary><div class="tbl-wrap" id="ops-table"><table><tbody><tr><td class="muted">No results yet.</td></tr></tbody></table></div></details>
+  </section>
+
+  <section class="blk" id="code">
+    <h2>Code</h2>
+    <p class="lead">Everything above <code>BigInt</code>'s +, × and mod is our own code. Pseudocode first; the second tab prints the JavaScript this page runs.</p>
+    <div class="listing" data-title="Square-and-multiply, extended Euclid, Miller–Rabin" data-src="CL.bn.modPow,CL.bn.modInv,CL.bn.millerRabin,CL.bn.randomPrime">
+<script type="text/plain">
+function ModPow(b, e, m)                  // left-to-right binary exponentiation
+  r ← 1
+  for each bit of e from the most significant do
+    r ← r·r mod m                        // square for every bit
+    if bit = 1 then r ← r·b mod m        // multiply for every 1-bit
+  return r
+
+function ModInv(a, m)                     // extended Euclid: a·s + m·t = gcd = 1
+  (r0, r1, s0, s1) ← (a, m, 1, 0)
+  while r1 ≠ 0 do
+    q ← ⌊r0 / r1⌋
+    (r0, r1) ← (r1, r0 − q·r1);  (s0, s1) ← (s1, s0 − q·s1)
+  return s0 mod m
+
+function MillerRabin(n, k)                // probable-prime test, error ≤ 4^−k
+  write n − 1 = 2^s · d with d odd
+  repeat k times
+    a ← random in [2, n − 2];  x ← a^d mod n
+    if x = 1 or x = n − 1 then continue
+    repeat s − 1 times: x ← x² mod n; if x = n − 1 then continue outer
+    return COMPOSITE                     // a is a witness
+  return PROBABLY PRIME
+
+function RandomPrime(bits)
+  x ← random odd number with the top two bits set
+  for δ ← 0, 2, 4, … do                 // incremental search
+    if x + δ divisible by any of 2048 small primes then skip   // sieve
+    if MillerRabin(x + δ) then return x + δ
+</script>
+    </div>
+    <div class="listing" data-title="RSA key generation, OAEP and CRT decryption" data-src="CL.rsa.generateKey,CL.rsa.oaepEncrypt,CL.rsa.decryptIntCRT">
+<script type="text/plain">
+function RSA_KeyGen(bits)
+  repeat
+    p ← RandomPrime(bits/2);  q ← RandomPrime(bits/2)
+  until gcd(e, p−1) = gcd(e, q−1) = 1 and |p·q| = bits
+  n ← p·q;  λ ← lcm(p−1, q−1);  d ← e⁻¹ mod λ          // e = 65537
+  dP ← d mod (p−1);  dQ ← d mod (q−1);  qInv ← q⁻¹ mod p
+  return public (n, e), private (p, q, dP, dQ, qInv)
+
+function RSA_OAEP_Encrypt(M)                             // RFC 8017 §7.1
+  DB ← SHA256("") ‖ 00…00 ‖ 01 ‖ M
+  seed ← random(32)
+  maskedDB ← DB ⊕ MGF1(seed);  maskedSeed ← seed ⊕ MGF1(maskedDB)
+  m ← int(00 ‖ maskedSeed ‖ maskedDB)
+  return m^e mod n
+
+function RSA_Decrypt_CRT(c)                              // ≈ 4× faster than c^d mod n
+  m1 ← (c mod p)^dP mod p;  m2 ← (c mod q)^dQ mod q
+  h ← qInv · (m1 − m2) mod p
+  return m2 + h·q
+</script>
+    </div>
+    <div class="listing" data-title="Point doubling, addition and double-and-add (Jacobian coordinates)" data-src="CL.ecc.Curve.prototype.jDouble,CL.ecc.Curve.prototype.jAddAffine,CL.ecc.Curve.prototype.mul">
+<script type="text/plain">
+function Double(X, Y, Z)                  // Jacobian: (x, y) = (X/Z², Y/Z³)
+  S ← 4·X·Y²;  M ← 3·X² + a·(Z²)²
+  X' ← M² − 2S
+  Y' ← M·(S − X') − 8·(Y²)²
+  Z' ← 2·Y·Z
+  return (X', Y', Z')                    // no inversion needed
+
+function AddAffine((X1, Y1, Z1), (x2, y2))  // mixed addition, Z2 = 1
+  U2 ← x2·Z1²;  S2 ← y2·Z1³
+  H ← U2 − X1;  r ← S2 − Y1
+  if H = 0 then return (r = 0 ? Double(P) : ∞)
+  X3 ← r² − H³ − 2·X1·H²
+  Y3 ← r·(X1·H² − X3) − Y1·H³
+  Z3 ← Z1·H
+
+function ScalarMult(k, P)                 // left-to-right double-and-add
+  R ← ∞
+  for each bit of k from the most significant do
+    R ← Double(R)
+    if bit = 1 then R ← AddAffine(R, P)
+  return ToAffine(R)                     // a single modular inversion at the end
+</script>
+    </div>
+    <div class="listing" data-title="EC-ElGamal and ECDSA" data-src="CL.ecc.Curve.prototype.encodePoint,CL.ecc.Curve.prototype.elgamalEncrypt,CL.ecc.Curve.prototype.elgamalDecrypt,CL.ecc.Curve.prototype.sign,CL.ecc.Curve.prototype.verify">
+<script type="text/plain">
+function Encode(m)                        // Koblitz: map bytes to a curve point
+  for j ← 0 to 255 do
+    x ← m·256 + j
+    if x³ + ax + b is a square mod p then return (x, √(x³ + ax + b))
+
+function ElGamal_Encrypt(Q, m)            // Q = d·G is the public key
+  k ← random in [1, n−1]
+  return (C1, C2) = (k·G, Encode(m) + k·Q)
+
+function ElGamal_Decrypt(d, C1, C2)
+  return Decode(C2 − d·C1)               // d·C1 = d·k·G = k·Q
+
+function ECDSA_Sign(d, msg)
+  e ← SHA256(msg);  k ← random;  r ← (k·G).x mod n
+  s ← k⁻¹ · (e + r·d) mod n
+  return (r, s)
+
+function ECDSA_Verify(Q, msg, r, s)
+  w ← s⁻¹ mod n
+  X ← (e·w)·G + (r·w)·Q                  // Shamir's trick: one shared doubling chain
+  return X.x mod n = r
+</script>
+    </div>
+    <div class="panel">
+      <div class="panel__head"><h4>Is our code correct? Check it against the browser's own crypto</h4><button class="btn btn--go" id="st-run" type="button">Run check</button></div>
+      <div class="panel__body"><div id="st-status"></div><div class="tbl-wrap" id="st-table" style="margin-bottom:0;display:none"></div></div>
+    </div>
+  </section>
+</main>
+<footer id="foot"></footer>
+
+<script src="assets/js/core/util.js"></script>
+<script src="assets/js/core/sha256.js"></script>
+<script src="assets/js/core/aes.js"></script>
+<script src="assets/js/core/modes.js"></script>
+<script src="assets/js/core/bigint.js"></script>
+<script src="assets/js/core/rsa.js"></script>
+<script src="assets/js/core/ecc.js"></script>
+<script src="assets/js/data/rsa-keys.js"></script>
+<script src="assets/js/tasks.js"></script>
+<script src="assets/js/ui/ui.js"></script>
+<script src="assets/js/ui/charts.js"></script>
+<script src="assets/js/ui/diagrams.js"></script>
+<script src="assets/js/pages/rsa-ecc.js"></script>
+</body>
+</html>
