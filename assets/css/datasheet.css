@@ -324,6 +324,7 @@ input[type="range"] { accent-color: var(--orange); width: 100%; }
 
 /* Images (ECB demo) */
 .imgs { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px; }
+.imgs--5 { grid-template-columns: repeat(5, 1fr); }
 .imgs figure { margin: 0; }
 .imgs canvas { width: 100%; image-rendering: pixelated; border: 1px solid var(--ink); }
 .imgs figcaption { margin-top: 6px; }

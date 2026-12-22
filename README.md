@@ -4,10 +4,10 @@ A static website with one page per project question. Each page opens on a live d
 
 | Page | Question | Live demo at the top | Implementation |
 |---|---|---|---|
-| `index.html` | Q1: AES vs DES, symmetric vs public-key cost as input grows | One message encrypted and decrypted by six ciphers, timed | CryptoJS 4.2 (AES, DES, 3DES), Web Crypto (native AES, RSA-2048-OAEP, hybrid) |
-| `rsa-ecc.html` | Q2: RSA vs ECC key size and speed at equal security | Keys generated at a chosen level, then encrypt, decrypt, sign, verify side by side | From scratch on `BigInt`: Miller–Rabin, RSA-OAEP, CRT, PKCS#1 signatures; five curves with EC-ElGamal, ECIES, ECDH, ECDSA |
-| `modes.html` | Q3: three authenticated modes, performance, integrity, correct usage | Tamper with an encrypted payment under eight modes | Own AES with ECB, CBC, CFB, OFB, CTR, CBC-HMAC, CTR-HMAC and GCM; ECB image leak, nonce reuse, padding oracle |
-| `substitution.html` | Bonus: break a substitution cipher | Breaker recovering the key from ciphertext alone | Frequency analysis, quadgram fitness, hill climbing with restarts, Caesar χ² |
+| `index.html` | Q1: AES vs DES, symmetric vs public-key cost as input grows | One message encrypted and decrypted by AES-128, DES and RSA-2048, timed | CryptoJS 4.2 (AES, DES), Web Crypto (RSA-2048-OAEP) |
+| `rsa-ecc.html` | Q2: RSA vs ECC key size and speed at equal security | Keys generated at a chosen level, then encrypt and decrypt side by side | From scratch on `BigInt`: Miller–Rabin, RSA-OAEP with CRT; EC-ElGamal on five NIST curves |
+| `modes.html` | Q3: block-cipher modes, performance, integrity, correct usage | Tamper with an encrypted payment under AES-ECB, CBC, CFB and OFB | Own AES with ECB, CBC, CFB and OFB; image leak, reused-IV demo |
+| `substitution.html` | Bonus: break a substitution cipher | Breaker recovering the key from ciphertext alone | Frequency analysis, quadgram fitness, hill climbing with restarts |
 
 ## Run locally
 

@@ -1,4 +1,4 @@
-/* Q1 page logic: live six-cipher demo, AES round inspector, benchmark, charts, findings. */
+/* Q1 page logic: live AES / DES / RSA demo, benchmark across input sizes, charts, findings. */
 (function () {
   'use strict';
   var UI = CL.ui, U = CL.util, CH = CL.charts, P = CH.PALETTE;
@@ -7,18 +7,14 @@
   function x(n) { return n >= 100 ? Math.round(n).toLocaleString('en') : n >= 10 ? n.toFixed(0) : n.toFixed(1); }
 
   var ALG = [
-    { id: 'aes128', name: 'AES-128', color: P.s1, meta: '16 B block · 10 rounds' },
-    { id: 'aes256', name: 'AES-256', color: P.s3, meta: '16 B block · 14 rounds' },
-    { id: 'des', name: 'DES', color: P.s2, meta: '8 B block · 16 rounds' },
-    { id: '3des', name: '3DES', color: P.s4, meta: '8 B block · 3 × 16 rounds' },
-    { id: 'aes128-native', name: 'AES-128 native', short: 'AES native', color: P.s6, meta: 'Web Crypto, hardware AES' },
-    { id: 'rsa2048', name: 'RSA-2048-OAEP', short: 'RSA-2048', color: P.s5, meta: 'public key · 190 B per block' },
-    { id: 'hybrid', name: 'RSA + AES-GCM hybrid', short: 'Hybrid', color: P.s5, dash: true, meta: 'one RSA op + AES-GCM' }
+    { id: 'aes128', name: 'AES-128', color: P.s1, meta: 'symmetric · 16 B block · 10 rounds' },
+    { id: 'des', name: 'DES', color: P.s2, meta: 'symmetric · 8 B block · 16 rounds' },
+    { id: 'rsa2048', name: 'RSA-2048-OAEP', short: 'RSA-2048', color: P.s5, meta: 'public key · 190 B per block' }
   ];
   var A = {}; ALG.forEach(function (a) { A[a.id] = a; });
 
   // ------------------------------------------------------------------ live demo: the race
-  var DEMO = ['aes128', 'aes256', 'des', '3des', 'rsa2048', 'hybrid'];
+  var DEMO = ['aes128', 'des', 'rsa2048'];
   var raceStatus = UI.status($('race-status')), raceRows = {};
   function raceSkeleton() {
     var el = $('race'); el.innerHTML = '';
@@ -79,75 +75,12 @@
   $('race-msg').addEventListener('keydown', function (e) { if (e.key === 'Enter') race(); });
   raceSkeleton(); race();
 
-  // ------------------------------------------------------------------ AES round inspector
-  var VEC = {
-    16: ['000102030405060708090a0b0c0d0e0f', '69c4e0d86a7b0430d8cdb78070b4c55a'],
-    24: ['000102030405060708090a0b0c0d0e0f1011121314151617', 'dda97ca4864cdfe06eaf70a0ec0d7191'],
-    32: ['000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f', '8ea2b7ca516745bfeafc49904b496089']
-  };
-  var FIPS_PT = '00112233445566778899aabbccddeeff';
-  var trace = null;
-  var DESC = {
-    input: 'The 16 plaintext bytes are loaded into the 4 × 4 state column by column.',
-    AddRoundKey0: 'Key whitening: XOR with round key 0, the first four words of the expanded key.',
-    SubBytes: 'Every byte goes through the S-box. This is the only non-linear step.',
-    ShiftRows: 'Row r rotates left by r positions, so each column now mixes bytes from four columns.',
-    MixColumns: 'Each column is multiplied by a fixed matrix over GF(2⁸). One changed byte changes all four.',
-    AddRoundKey: 'XOR with this round’s key from the key schedule.'
-  };
-  function grid(el, bytes, prev, strong) {
-    el.innerHTML = '';
-    for (var r = 0; r < 4; r++) for (var c = 0; c < 4; c++) {
-      var i = r + 4 * c, sp = document.createElement('span');
-      sp.textContent = (bytes[i] < 16 ? '0' : '') + bytes[i].toString(16);
-      if (prev && prev[i] !== bytes[i]) sp.className = strong ? 'ch2' : 'ch';
-      el.appendChild(sp);
-    }
-  }
-  function loadTrace() {
-    var key = U.fromHex($('insp-key').value), pt = U.fromHex($('insp-pt').value);
-    var ks = +$('insp-ks').value;
-    if (key.length !== ks || pt.length !== 16) { $('insp-out').textContent = 'Key must be ' + ks + ' bytes and the block 16 bytes (hex).'; return; }
-    trace = CL.aesTrace(key, pt);
-    var steps = $('insp-steps'); steps.innerHTML = '';
-    for (var r = 0; r <= trace.Nr; r++) (function (r) {
-      steps.appendChild(UI.h('button', { type: 'button', text: 'R' + r, 'aria-pressed': 'false', onclick: function () {
-        $('insp-step').value = trace.trace.findIndex(function (t) { return t.round === r && t.step !== 'input'; }); show();
-      } }));
-    })(r);
-    $('insp-step').max = trace.trace.length - 1;
-    var hex = U.toHex(trace.output), vec = VEC[ks];
-    $('insp-out').innerHTML = 'Ciphertext <code>' + hex + '</code>' +
-      (U.toHex(key) === vec[0] && U.toHex(pt) === FIPS_PT ? ' · FIPS-197 expects <code>' + vec[1] + '</code> ' + (hex === vec[1] ? '<span class="yes">✓ match</span>' : '<span class="no">✗</span>') : '');
-    show();
-  }
-  function show() {
-    if (!trace) return;
-    var i = +$('insp-step').value, t = trace.trace[i], prev = i > 0 ? trace.trace[i - 1].state : null;
-    grid($('insp-state'), t.state, prev, t.step === 'MixColumns');
-    grid($('insp-rk'), trace.roundKeys[t.round], null);
-    $('insp-rk').style.opacity = t.step === 'AddRoundKey' ? 1 : 0.35;
-    var final = t.round === trace.Nr;
-    $('insp-title').textContent = 'Step ' + i + ' / ' + (trace.trace.length - 1) + ' · Round ' + t.round + (final && t.round > 0 ? ' (final)' : '') + ' · ' + (t.step === 'input' ? 'Input' : t.step);
-    $('insp-desc').textContent = (t.step === 'AddRoundKey' && t.round === 0 ? DESC.AddRoundKey0 : DESC[t.step]) + (final && t.step === 'ShiftRows' ? ' The final round skips MixColumns.' : '');
-    $('insp-steps').querySelectorAll('button').forEach(function (b, r) { b.setAttribute('aria-pressed', r === t.round ? 'true' : 'false'); });
-  }
-  function setVector() { var ks = +$('insp-ks').value; $('insp-key').value = VEC[ks][0]; $('insp-pt').value = FIPS_PT; $('insp-step').value = 0; loadTrace(); }
-  $('insp-ks').addEventListener('change', setVector);
-  $('insp-vec').addEventListener('click', setVector);
-  $('insp-rand').addEventListener('click', function () { $('insp-key').value = U.toHex(U.randomBytes(+$('insp-ks').value)); $('insp-pt').value = U.toHex(U.randomBytes(16)); $('insp-step').value = 0; loadTrace(); });
-  $('insp-key').addEventListener('change', loadTrace); $('insp-pt').addEventListener('change', loadTrace);
-  $('insp-step').addEventListener('input', show);
-  setVector();
-
   // ------------------------------------------------------------------ benchmark
   var PRESET = { quick: [16, 256, 4096, 65536], full: [16, 64, 256, 1024, 4096, 16384, 65536, 262144, 1048576] };
   var rows = [], status = UI.status($('status'));
-  status.set('Ready. Full run: about 30–60 s. ' + (UI.usingWorker() ? 'Runs in a background worker.' : 'Runs on the main thread (page opened from disk).'));
+  status.set('Ready. Full run: about 20–40 s. ' + (UI.usingWorker() ? 'Runs in a background worker.' : 'Runs on the main thread (page opened from disk).'));
   CH.empty($('ch-enc'), 'Encryption curves appear here.');
   CH.empty($('ch-dec'), 'Decryption curves appear here.');
-  CH.empty($('ch-pk'), 'Symmetric vs public key appears here.');
-  CH.empty($('ch-tp'), 'Throughput bars appear here.');
 
   function series(ids, field) {
     return ids.filter(function (id) { return rows.some(function (r) { return r.algo === id; }); }).map(function (id) {
@@ -160,18 +93,10 @@
     if (!sizes.length) return;
     var xcfg = { log: true, label: 'Input size', fmt: CH.fmtBytesAxis, ticks: sizes.length > 1 ? sizes : [sizes[0] / 2, sizes[0] * 2] };
     var ycfg = { log: true, label: 'Time per operation', fmt: CH.fmtMsAxis };
-    var symIds = ['aes128', 'aes256', 'des', '3des', 'aes128-native'];
+    var ids = ALG.map(function (a) { return a.id; });
     var tip = function (y) { return CH.fmtMs(y); }, tt = function (v) { return 'Input ' + U.fmtBytes(v); };
-    CH.line($('ch-enc'), { series: series(symIds, 'enc'), x: xcfg, y: ycfg, tipFmt: tip, tipTitle: tt, aria: 'Encryption time vs input size' });
-    CH.line($('ch-dec'), { series: series(symIds, 'dec'), x: xcfg, y: ycfg, tipFmt: tip, tipTitle: tt, aria: 'Decryption time vs input size' });
-    CH.line($('ch-pk'), { series: series(['aes128', 'aes128-native', 'rsa2048', 'hybrid'], function (r) { return r.enc + r.dec; }), x: xcfg, y: { log: true, label: 'Encrypt + decrypt', fmt: CH.fmtMsAxis }, tipFmt: tip, tipTitle: tt, aria: 'Symmetric vs public key time' });
-    var tp = ALG.map(function (a) {
-      var rs = rows.filter(function (r) { return r.algo === a.id; }); if (!rs.length) return null;
-      var r = rs[rs.length - 1];
-      return { label: (a.short || a.name) + ' · ' + U.fmtBytes(r.size), value: r.size / 1048576 / (r.enc / 1000), color: a.color, valueText: U.fmtRate(r.size, r.enc),
-        tip: '<b>' + a.name + '</b>Encrypt ' + U.fmtBytes(r.size) + ' in ' + CH.fmtMs(r.enc) + '<br>Decrypt in ' + CH.fmtMs(r.dec) };
-    }).filter(Boolean).sort(function (a, b) { return b.value - a.value; });
-    CH.hbars($('ch-tp'), { rows: tp, x: { log: true, label: 'MiB/s (log scale)', fmt: function (v) { return v >= 1 ? +v.toPrecision(3) + '' : +v.toPrecision(2) + ''; } }, labelW: 170, aria: 'Throughput by algorithm' });
+    CH.line($('ch-enc'), { series: series(ids, 'enc'), x: xcfg, y: ycfg, tipFmt: tip, tipTitle: tt, aria: 'Encryption time vs input size' });
+    CH.line($('ch-dec'), { series: series(ids, 'dec'), x: xcfg, y: ycfg, tipFmt: tip, tipTitle: tt, aria: 'Decryption time vs input size' });
     var list = [];
     sizes.forEach(function (s) { list.push({ group: 'Input ' + U.fmtBytes(s) }); rows.filter(function (r) { return r.size === s; }).forEach(function (r) { list.push(r); }); });
     UI.renderTable($('results-table'), [
@@ -187,19 +112,15 @@
     var sizes = Array.from(new Set(rows.map(function (r) { return r.size; }))).sort(function (a, b) { return a - b; });
     if (!sizes.length) return;
     var big = sizes[sizes.length - 1], small = sizes[0], out = [];
-    var aes = get('aes128', big), des = get('des', big), tdes = get('3des', big), a256 = get('aes256', big), nat = get('aes128-native', big);
+    var aes = get('aes128', big), des = get('des', big);
     if (aes && des) out.push('<b>DES is <em>' + x(des.enc / aes.enc) + '×</em> slower than AES-128</b> at ' + U.fmtBytes(big) + ' (' + CH.fmtMs(des.enc) + ' vs ' + CH.fmtMs(aes.enc) + '), and far weaker.');
-    if (des && tdes) out.push('3DES took <em>' + x(tdes.enc / des.enc) + '×</em> DES. Expected about 3×: it is three DES passes.');
-    if (aes && a256) out.push('AES-256 took <em>' + x(a256.enc / aes.enc) + '×</em> AES-128. Expected 14 / 10 = 1.4× from the round count.');
     var rsaSizes = rows.filter(function (r) { return r.algo === 'rsa2048'; }).map(function (r) { return r.size; });
     if (rsaSizes.length) {
-      var rs = Math.max.apply(null, rsaSizes), rsa = get('rsa2048', rs), a2 = get('aes128', rs), hy = get('hybrid', rs);
+      var rs = Math.max.apply(null, rsaSizes), rsa = get('rsa2048', rs), a2 = get('aes128', rs);
       if (rsa && a2) out.push('<b>Public key is orders of magnitude slower:</b> at ' + U.fmtBytes(rs) + ' block-wise RSA-2048 needed ' + rsa.blocks + ' blocks and took <em>' + x(rsa.enc / a2.enc) + '×</em> (encrypt) and <em>' + x(rsa.dec / a2.dec) + '×</em> (decrypt) the AES-128 time. RSA decryption is ' + x(rsa.dec / rsa.enc) + '× slower than RSA encryption.');
-      if (rsa && hy) out.push('The hybrid handled the same ' + U.fmtBytes(rs) + ' <em>' + x((rsa.enc + rsa.dec) / (hy.enc + hy.dec)) + '×</em> faster than block-wise RSA: one RSA operation, then AES.');
     }
     var aS = get('aes128', small), dS = get('des', small);
     if (aS && dS && small !== big) out.push('At ' + U.fmtBytes(small) + ' DES/AES was only ' + x(dS.enc / aS.enc) + '×: for tiny inputs fixed per-call costs (key schedule, setup) dominate.');
-    if (aes && nat) out.push('Hardware AES through Web Crypto was another <em>' + x(aes.enc / nat.enc) + '×</em> faster than JavaScript AES.');
     UI.findings($('findings-out'), out);
   }
   $('run').addEventListener('click', async function () {

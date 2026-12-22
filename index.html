@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Q1 · AES vs DES · CSE721 cryptography project</title>
-<meta name="description" content="Live demo: one message encrypted with AES, DES, 3DES and RSA, timed in the browser. How each cipher works, measurements across input sizes, and the code.">
+<meta name="description" content="Live demo: one message encrypted with AES, DES and RSA, timed in the browser. How each cipher works, measurements across input sizes, and the code.">
 <link rel="preload" href="assets/fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/datasheet.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -23,7 +23,7 @@
 
   <section class="demo" id="demo">
     <div class="demo__head">
-      <div class="demo__title"><span class="live">Live</span>One message, six ciphers</div>
+      <div class="demo__title"><span class="live">Live</span>One message, three ciphers</div>
       <button class="btn btn--go" id="race-go" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Encrypt and decrypt</button>
     </div>
     <div class="demo__bar">
@@ -34,15 +34,15 @@
       <div class="race" id="race"></div>
       <div id="race-status" style="margin-top:12px"></div>
     </div>
-    <div class="demo__foot">Bars are on a log scale: each grid step is 10× slower. Symmetric ciphers: CryptoJS, CBC mode. RSA-2048 and the hybrid: the browser's Web Crypto.</div>
+    <div class="demo__foot">Bars are on a log scale: each grid step is 10× slower. AES and DES: CryptoJS, CBC mode. RSA-2048-OAEP: the browser's Web Crypto, 190 bytes per block.</div>
   </section>
 
   <section class="blk" id="how">
     <h2>How it works</h2>
-    <p class="lead">Both are block ciphers run in the same mode by the same library, so the speed difference comes from the round function alone. RSA is a different kind of algorithm: modular exponentiation on 2048-bit numbers.</p>
+    <p class="lead">AES and DES are symmetric block ciphers run in the same mode by the same library, so the speed difference comes from the round function alone. RSA is public-key: modular exponentiation on 2048-bit numbers.</p>
     <div class="cards cards--stack">
       <article class="card card--row">
-        <div class="card__head"><h3>AES</h3><span class="meta">128-bit block · 128/256-bit key · 10/14 rounds</span></div>
+        <div class="card__head"><h3>AES</h3><span class="meta">128-bit block · 128-bit key · 10 rounds</span></div>
         <div class="card__body">
           <div class="fig-frame" data-diagram="aes-round"></div>
           <ul class="points">
@@ -53,44 +53,15 @@
         </div>
       </article>
       <article class="card card--row">
-        <div class="card__head"><h3>DES and 3DES</h3><span class="meta">64-bit block · 56-bit key · 16 rounds</span></div>
+        <div class="card__head"><h3>DES</h3><span class="meta">64-bit block · 56-bit key · 16 rounds</span></div>
         <div class="card__body">
           <div class="fig-frame" data-diagram="des-feistel"></div>
           <ul class="points">
             <li><b>Feistel network</b>: L′ = R, R′ = L ⊕ F(R, K[i]).</li>
             <li>Bit permutations are free in hardware but <b>slow in software</b>; half the block size means twice as many blocks.</li>
-            <li>3DES runs DES three times (encrypt–decrypt–encrypt): about <b>3×</b> the cost.</li>
           </ul>
         </div>
       </article>
-    </div>
-
-    <h3 class="sub">Step through AES, one operation at a time</h3>
-    <div class="panel" id="insp">
-      <div class="panel__head"><h4>AES state inspector</h4>
-        <div class="btn-row">
-          <select id="insp-ks" aria-label="Key size"><option value="16">AES-128</option><option value="24">AES-192</option><option value="32">AES-256</option></select>
-          <button class="btn" id="insp-vec" type="button">FIPS-197 vector</button>
-          <button class="btn" id="insp-rand" type="button">Random key</button>
-        </div>
-      </div>
-      <div class="panel__body">
-        <div class="grid-2" style="margin-bottom:14px">
-          <label class="field"><span class="lbl">Key (hex)</span><input type="text" id="insp-key" class="mono" spellcheck="false"></label>
-          <label class="field"><span class="lbl">Plaintext block (hex, 16 bytes)</span><input type="text" id="insp-pt" class="mono" spellcheck="false"></label>
-        </div>
-        <input type="range" id="insp-step" min="0" max="40" value="0" aria-label="Step">
-        <div class="inspector" style="margin-top:14px">
-          <div><div class="lbl" style="margin-bottom:6px">State</div><div class="state" id="insp-state"></div></div>
-          <div><div class="lbl" style="margin-bottom:6px">Round key</div><div class="state" id="insp-rk"></div></div>
-          <div>
-            <div class="lbl" id="insp-title" style="margin-bottom:6px"></div>
-            <p id="insp-desc" style="margin:0 0 10px"></p>
-            <div class="steps" id="insp-steps"></div>
-            <p class="cond-line" id="insp-out" style="margin-top:12px"></p>
-          </div>
-        </div>
-      </div>
     </div>
 
     <h3 class="sub">Symmetric vs public key</h3>
@@ -103,17 +74,7 @@
             <li>AES: about 160 table lookups per 16 bytes.</li>
             <li>RSA-2048: one 2048-bit modular exponentiation per <b>190 bytes</b> (the OAEP limit).</li>
             <li>Decryption uses the long private exponent: thousands of big-number multiplications.</li>
-          </ul>
-        </div>
-      </article>
-      <article class="card card--row">
-        <div class="card__head"><h3>What real protocols do: hybrid</h3></div>
-        <div class="card__body">
-          <div class="fig-frame" data-diagram="hybrid"></div>
-          <ul class="points">
-            <li>RSA encrypts only a fresh 16-byte AES key: <b>one</b> public-key operation per message.</li>
-            <li>The data itself is encrypted with AES-GCM at symmetric speed.</li>
-            <li>TLS, SSH and PGP all work this way.</li>
+            <li>So real systems use RSA only to send a short AES key, then encrypt the data with AES.</li>
           </ul>
         </div>
       </article>
@@ -122,7 +83,7 @@
 
   <section class="blk" id="measure">
     <h2>Measurements</h2>
-    <p class="lead">Each algorithm encrypts and decrypts random inputs from 16 B upward. Every time is the median of repeated batches, and every decryption is checked against the input.</p>
+    <p class="lead">AES-128, DES and RSA-2048 encrypt and decrypt random inputs from 16 B upward (RSA up to 64 KiB). Every time is the median of repeated batches, and every decryption is checked against the input.</p>
     <div class="panel">
       <div class="panel__head"><h4>Benchmark</h4>
         <div class="btn-row">
@@ -136,10 +97,6 @@
       <figure><p class="cond-line">Encryption time vs input size · log–log</p><div id="ch-enc"></div></figure>
       <figure><p class="cond-line">Decryption time vs input size · log–log</p><div id="ch-dec"></div></figure>
     </div>
-    <div class="charts-2">
-      <figure><p class="cond-line">Symmetric vs public key: encrypt + decrypt per message · log–log</p><div id="ch-pk"></div></figure>
-      <figure><p class="cond-line">Encryption throughput at the largest size · higher is better</p><div id="ch-tp"></div></figure>
-    </div>
     <h3 class="sub">What this run shows</h3>
     <div id="findings-out"><p class="muted">Run the benchmark: the findings are written from your numbers.</p></div>
     <details class="more"><summary>All measurements</summary><div class="tbl-wrap" id="results-table"><table><tbody><tr><td class="muted">No results yet.</td></tr></tbody></table></div></details>
@@ -147,7 +104,7 @@
 
   <section class="blk" id="code">
     <h2>Code</h2>
-    <p class="lead">Pseudocode first; the second tab prints the JavaScript this page runs. The benchmark uses CryptoJS for AES and DES (library use is allowed in Q1). The AES below is our own implementation, used by the inspector and by Q3.</p>
+    <p class="lead">Pseudocode first. The benchmark uses CryptoJS for AES and DES and Web Crypto for RSA (library use is allowed in Q1); the second tab of the AES listing prints our own AES, which Q3 uses.</p>
     <div class="listing" data-title="AES encryption of one block" data-src="CL.aesTrace,CL.aesInternals.mixColumns">
 <script type="text/plain">
 function AES_Encrypt(block[16], key)
@@ -165,7 +122,7 @@ function AES_Encrypt(block[16], key)
   return state
 </script>
     </div>
-    <div class="listing" data-title="DES and 3DES (EDE)">
+    <div class="listing" data-title="DES">
 <script type="text/plain">
 function DES_Encrypt(block[64 bits], key[64 bits])
   K[1..16] ← KeySchedule(key)            // PC-1, rotate halves, PC-2 → 48-bit subkeys
@@ -179,9 +136,6 @@ function F(R[32], K[48])
   x ← E(R) ⊕ K                           // expand 32 → 48 bits, mix in key
   y ← S1(x[1..6]) ‖ … ‖ S8(x[43..48])    // 8 S-boxes, 6 bits in → 4 bits out
   return P(y)                            // fixed 32-bit permutation
-
-function TDES_Encrypt(block, K1, K2, K3)  // 3 × DES ⇒ ~3× the cost, 112-bit security
-  return DES_Encrypt(DES_Decrypt(DES_Encrypt(block, K1), K2), K3)
 </script>
     </div>
     <div class="listing" data-title="How every number is measured" data-src="CL.util.benchSync">

@@ -162,14 +162,15 @@
       ['ecdsaVerify', 'ECDSA verify', function () { c.verify(ek.Q, doc, es); }],
       ['ecdh', 'ECDH shared secret', function () { c.ecdh(ek.d, ek.Q); }]
     ];
+    if (p.encOnly) steps = steps.filter(function (st) { return /^(rsa|ecc)(Enc|Dec)$/.test(st[0]); });   // encryption and decryption only
     for (var i = 0; i < steps.length; i++) {
       if (steps[i][0] === 'rsaDecPlain' && p.level > 128 && !p.noCrtHeavy) continue;
       progress({ done: i, total: steps.length, label: steps[i][1] + ' · ' + p.level + '-bit level' });
       await tick();
       r[steps[i][0]] = U.benchSync(steps[i][2], opt).ms;
     }
-    r.okRsa = U.toHex(CL.rsa.oaepDecrypt(rk, ct)) === U.toHex(msg) && CL.rsa.verify(rk, doc, sig);
-    r.okEcc = U.toHex(c.elgamalDecrypt(ek.d, ec)) === U.toHex(msg) && c.verify(ek.Q, doc, es);
+    r.okRsa = U.toHex(CL.rsa.oaepDecrypt(rk, ct)) === U.toHex(msg) && (!sig || CL.rsa.verify(rk, doc, sig));
+    r.okEcc = U.toHex(c.elgamalDecrypt(ek.d, ec)) === U.toHex(msg) && (!es || c.verify(ek.Q, doc, es));
     return r;
   };
 
@@ -181,12 +182,16 @@
     var rb = CL.rsa.encryptLong(rk, data), t1 = U.now(), rd = CL.rsa.decryptLong(rk, rb), t2 = U.now();
     var eb = c.encryptLong(ek.Q, data), t3 = U.now(), ed = c.decryptLong(ek.d, eb), t4 = U.now();
     var again = CL.rsa.oaepEncrypt(rk, data.subarray(0, Math.min(data.length, CL.rsa.maxOaep(rk))));
-    var o = { samples: 3, batchMs: 10, budgetMs: 300 }, rs, es;
-    var rSign = U.benchSync(function () { rs = CL.rsa.sign(rk, data); }, o).ms, rVer = U.benchSync(function () { CL.rsa.verify(rk, data, rs); }, o).ms;
-    var eSign = U.benchSync(function () { es = c.sign(ek.d, data); }, o).ms, eVer = U.benchSync(function () { c.verify(ek.Q, data, es); }, o).ms;
+    var sig = null;
+    if (!p.noSig) {                                     // optional: also time signing and verifying
+      var o = { samples: 3, batchMs: 10, budgetMs: 300 }, rs, es;
+      var rSign = U.benchSync(function () { rs = CL.rsa.sign(rk, data); }, o).ms, rVer = U.benchSync(function () { CL.rsa.verify(rk, data, rs); }, o).ms;
+      var eSign = U.benchSync(function () { es = c.sign(ek.d, data); }, o).ms, eVer = U.benchSync(function () { c.verify(ek.Q, data, es); }, o).ms;
+      sig = { rsaSign: rSign, rsaVerify: rVer, eccSign: eSign, eccVerify: eVer, rsaBytes: rk.k, eccBytes: 2 * c.orderBytes,
+        rsaOk: CL.rsa.verify(rk, data, rs), eccOk: c.verify(ek.Q, data, es), eccR: es.r.toString(16), rsaSig: U.toHex(rs) };
+    }
     return {
-      sig: { rsaSign: rSign, rsaVerify: rVer, eccSign: eSign, eccVerify: eVer, rsaBytes: rk.k, eccBytes: 2 * c.orderBytes,
-        rsaOk: CL.rsa.verify(rk, data, rs), eccOk: c.verify(ek.Q, data, es), eccR: es.r.toString(16), rsaSig: U.toHex(rs) },
+      sig: sig,
       rsa: { blocks: rb.map(function (b) { return U.toHex(b); }), bytes: rb.length * rk.k, cap: CL.rsa.maxOaep(rk), dec: U.fromUtf8(rd), encMs: t1 - t0, decMs: t2 - t1, again: U.toHex(again) },
       ecc: { blocks: eb.map(function (b) { return { c1x: b.C1.x.toString(16), c2x: b.C2.x.toString(16) }; }), bytes: eb.length * 2 * (c.fieldBytes + 1), cap: c.blockCapacity(), dec: U.fromUtf8(ed), encMs: t3 - t2, decMs: t4 - t3 },
       textbook: { m: B.fromBytes(data.subarray(0, 8)).toString(16), c1: CL.rsa.encryptInt(rk, B.fromBytes(data.subarray(0, 8))).toString(16).slice(0, 48) }

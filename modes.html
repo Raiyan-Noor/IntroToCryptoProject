@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Q3 · Block-cipher modes · CSE721 cryptography project</title>
-<meta name="description" content="Live demo: tamper with an AES-encrypted message under eight modes and see which ones notice. GCM, CBC-HMAC and CTR-HMAC compared for speed, integrity and correct usage.">
+<meta name="description" content="AES-ECB, AES-CBC, AES-CFB and AES-OFB: tamper with a message live, see what each mode leaks, measure their speed, and how to use them correctly.">
 <link rel="preload" href="assets/fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/datasheet.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -16,9 +16,9 @@
     <div>
       <span class="phead__tag">Question 3</span>
       <h1>Block-cipher modes</h1>
-      <p class="phead__ask">Compare three properly implemented authenticated modes: <b>AES-GCM, AES-CBC + HMAC and AES-CTR + HMAC</b>. Measure performance, examine integrity protection, and show correct usage. ECB, CBC, CFB, OFB and CTR are the unauthenticated baselines.</p>
+      <p class="phead__ask">Compare <b>AES-ECB, AES-CBC, AES-CFB and AES-OFB</b>: measure performance, examine integrity protection, and show correct usage. <b>Assumption:</b> one AES-128 key, a fresh random IV per message, PKCS#7 padding for ECB and CBC.</p>
     </div>
-    <nav class="jump" aria-label="On this page"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#measure">Measurements</a><a href="#attacks">Attacks</a><a href="#code">Code</a></nav>
+    <nav class="jump" aria-label="On this page"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#measure">Measurements</a><a href="#usage">Correct usage</a><a href="#code">Code</a></nav>
   </div>
 
   <section class="demo" id="demo">
@@ -39,12 +39,12 @@
         <div class="tl__out" id="tl-out"></div>
       </div>
     </div>
-    <div class="demo__foot">Our own AES-128, one key for the session. Orange bytes in the receiver's output differ from what was sent. The three authenticated modes check a tag first and release nothing if it fails.</div>
+    <div class="demo__foot">Our own AES-128, one key for the session. Orange bytes in the receiver's output differ from what was sent. None of these four modes has a tag, so none of them can tell that the message was changed.</div>
   </section>
 
   <section class="blk" id="how">
     <h2>How it works</h2>
-    <p class="lead">AES encrypts one 16-byte block. A <b>mode</b> chains blocks into messages of any length, and decides whether patterns leak and whether tampering is noticed. Pick a mode:</p>
+    <p class="lead">AES encrypts one 16-byte block. A <b>mode</b> chains blocks into messages of any length, and decides whether patterns leak and how a changed ciphertext byte spreads. Pick a mode:</p>
     <div class="card">
       <div class="card__head"><div class="seg" id="mode-tabs" role="tablist" aria-label="Mode diagram"></div></div>
       <div class="card__body mode-view">
@@ -53,34 +53,29 @@
       </div>
     </div>
 
-    <h3 class="sub">Why ECB is never used: encrypt a picture</h3>
+    <h3 class="sub">What each mode leaks: encrypt a picture</h3>
     <div class="panel">
       <div class="panel__head"><h4>The same image under one key</h4>
         <div class="btn-row"><label class="btn" style="cursor:pointer">Use your own image<input type="file" id="img-file" accept="image/*" style="display:none"></label><button class="btn" id="img-reset" type="button">Built-in image</button><button class="btn" id="img-rekey" type="button">New key</button></div>
       </div>
-      <div class="panel__body"><div class="imgs" id="lab-imgs"></div><p class="cond-line" id="img-note" style="margin:12px 0 0"></p></div>
+      <div class="panel__body"><div class="imgs imgs--5" id="lab-imgs"></div><p class="cond-line" id="img-note" style="margin:12px 0 0"></p></div>
     </div>
 
-    <h3 class="sub">The modes side by side</h3>
+    <h3 class="sub">The four side by side</h3>
     <div class="tbl-wrap"><table>
-      <thead><tr><th>Mode</th><th>IV / nonce</th><th>Parallel enc / dec</th><th>One flipped ciphertext bit</th><th>Hides equal blocks</th><th>Integrity</th></tr></thead>
+      <thead><tr><th>Mode</th><th>IV</th><th>Padding</th><th>Parallel enc / dec</th><th>One flipped ciphertext bit</th><th>Hides equal blocks</th><th>Integrity</th></tr></thead>
       <tbody>
-        <tr><td><b>ECB</b></td><td>none</td><td>yes / yes</td><td>garbles its block</td><td class="no">No</td><td class="no">No</td></tr>
-        <tr><td><b>CBC</b></td><td>16 B, unpredictable</td><td>no / yes</td><td>garbles its block, flips 1 bit of the next</td><td class="yes">Yes</td><td class="no">No</td></tr>
-        <tr><td><b>CFB</b></td><td>16 B, unique</td><td>no / yes</td><td>flips 1 bit, garbles the next block</td><td class="yes">Yes</td><td class="no">No</td></tr>
-        <tr><td><b>OFB</b></td><td>16 B, unique</td><td>no / no</td><td>flips exactly 1 bit</td><td class="yes">Yes</td><td class="no">No</td></tr>
-        <tr><td><b>CTR</b></td><td>16 B, unique</td><td>yes / yes</td><td>flips exactly 1 bit</td><td class="yes">Yes</td><td class="no">No</td></tr>
-        <tr class="group"><td colspan="6">Authenticated</td></tr>
-        <tr><td><b>CBC + HMAC</b></td><td>16 B, unpredictable</td><td>no / yes</td><td>rejected</td><td class="yes">Yes</td><td class="yes">HMAC-SHA256 tag</td></tr>
-        <tr><td><b>CTR + HMAC</b></td><td>16 B, unique</td><td>yes / yes</td><td>rejected</td><td class="yes">Yes</td><td class="yes">HMAC-SHA256 tag</td></tr>
-        <tr><td><b>GCM</b></td><td>12 B, unique</td><td>yes / yes</td><td>rejected</td><td class="yes">Yes</td><td class="yes">GHASH tag, 128 bit</td></tr>
+        <tr><td><b>ECB</b></td><td>none</td><td>yes</td><td>yes / yes</td><td>garbles its block</td><td class="no">No</td><td class="no">No</td></tr>
+        <tr><td><b>CBC</b></td><td>16 B, unpredictable</td><td>yes</td><td>no / yes</td><td>garbles its block, flips 1 bit of the next</td><td class="yes">Yes</td><td class="no">No</td></tr>
+        <tr><td><b>CFB</b></td><td>16 B, unique</td><td>no</td><td>no / yes</td><td>flips 1 bit, garbles the next block</td><td class="yes">Yes</td><td class="no">No</td></tr>
+        <tr><td><b>OFB</b></td><td>16 B, unique</td><td>no</td><td>no / no</td><td>flips exactly 1 bit</td><td class="yes">Yes</td><td class="no">No</td></tr>
       </tbody>
     </table></div>
   </section>
 
   <section class="blk" id="measure">
     <h2>Measurements</h2>
-    <p class="lead">Every mode encrypts and decrypts random data under a fresh key; decryption includes the tag check. All eight use our own AES, so the differences come from the modes. The browser's native AES is shown for reference.</p>
+    <p class="lead">Each mode encrypts and decrypts random data under a fresh key. All four use the same AES code, so the differences come from the modes.</p>
     <div class="panel">
       <div class="panel__head"><h4>Benchmark</h4>
         <div class="btn-row">
@@ -90,31 +85,35 @@
       </div>
       <div class="panel__body"><div id="status"></div></div>
     </div>
-    <figure><p class="cond-line" id="tp-cond">Encryption throughput at the largest size · log scale</p><div id="ch-tp"></div></figure>
+    <figure><p class="cond-line" id="tp-cond">Encryption throughput at the largest size</p><div id="ch-tp"></div></figure>
     <div class="charts-2">
-      <figure><p class="cond-line">The three authenticated modes, CTR and native GCM · log–log</p><div id="ch-enc"></div></figure>
-      <figure><p class="cond-line">Decryption including the tag check · log–log</p><div id="ch-dec"></div></figure>
+      <figure><p class="cond-line">Encryption time vs message size · log–log</p><div id="ch-enc"></div></figure>
+      <figure><p class="cond-line">Decryption time vs message size · log–log</p><div id="ch-dec"></div></figure>
     </div>
-    <figure><p class="cond-line">Authenticated mode ÷ its unauthenticated base mode, largest size</p><div id="ch-cost"></div></figure>
     <h3 class="sub">What this run shows</h3>
     <div id="findings-out"><p class="muted">Run the benchmark: the findings are written from your numbers.</p></div>
     <details class="more"><summary>All measurements</summary><div class="tbl-wrap" id="results-table"><table><tbody><tr><td class="muted">No results yet.</td></tr></tbody></table></div></details>
   </section>
 
-  <section class="blk" id="attacks">
-    <h2>Integrity attacks</h2>
-    <p class="lead">Three experiments, each a single click.</p>
-
-    <h3 class="sub" style="margin-top:0">1 · The payment attack against all eight modes</h3>
-    <div class="panel">
-      <div class="panel__head"><h4>Sent: <code id="flip-msg"></code></h4><button class="btn btn--go" id="flip-run" type="button">Run against every mode</button></div>
-      <div class="panel__body" style="padding:0"><div class="tbl-wrap" id="flip-table" style="margin:0;border:0"></div></div>
+  <section class="blk" id="usage">
+    <h2>Correct usage</h2>
+    <div class="cards">
+      <article class="card">
+        <div class="card__head"><h3>Rules</h3></div>
+        <div class="card__body"><ul class="points" style="margin:0">
+          <li><b>Never ECB</b> for more than one block: equal blocks stay equal.</li>
+          <li>CBC IVs must be <b>random and unpredictable</b>, not just unique.</li>
+          <li>CFB and OFB IVs must <b>never repeat</b> under one key.</li>
+          <li>None of the four protects integrity: <b>add a MAC</b> (Encrypt-then-MAC) and check it before decrypting.</li>
+        </ul></div>
+      </article>
+      <article class="card">
+        <div class="card__head"><h3>What goes wrong: a reused IV in OFB</h3></div>
+        <div class="card__body"><p style="margin:0">OFB turns AES into a keystream that depends only on the key and the IV. Two messages with the same IV give C<sub>1</sub> ⊕ C<sub>2</sub> = P<sub>1</sub> ⊕ P<sub>2</sub>, so knowing one message reveals the other. Try it below.</p></div>
+      </article>
     </div>
-
-    <h3 class="sub">2 · Reusing a nonce</h3>
-    <p>CTR and GCM turn AES into a keystream. Two messages under the same key and nonce give C<sub>1</sub> ⊕ C<sub>2</sub> = P<sub>1</sub> ⊕ P<sub>2</sub>, so knowing one message reveals the other.</p>
     <div class="panel">
-      <div class="panel__head"><h4>Two messages, one nonce</h4><button class="btn btn--go" id="nr-run" type="button">Encrypt both and attack</button></div>
+      <div class="panel__head"><h4>Two messages, one IV</h4><button class="btn btn--go" id="nr-run" type="button">Encrypt both and attack</button></div>
       <div class="panel__body">
         <div class="grid-2">
           <label class="field"><span class="lbl">Message 1 (known to the attacker)</span><textarea id="nr-p1" rows="2">Daily report: all systems nominal, no incidents to log today.</textarea></label>
@@ -123,53 +122,16 @@
         <dl class="kv" id="nr-out" style="margin-top:14px"></dl>
       </div>
     </div>
-
-    <h3 class="sub">3 · Padding oracle: decrypting CBC without the key</h3>
-    <p>If a server answers "bad padding" differently from other errors, an attacker can edit the previous block and recover the plaintext byte by byte. Against Encrypt-then-MAC the same attack learns nothing: the tag fails first.</p>
-    <div class="panel">
-      <div class="panel__head"><h4>Decrypt without the key</h4>
-        <div class="btn-row"><button class="btn btn--go" id="po-cbc" type="button">Attack AES-CBC</button><button class="btn" id="po-etm" type="button">Attack AES-CBC + HMAC</button></div>
-      </div>
-      <div class="panel__body">
-        <label class="field"><span class="lbl">Secret message (encrypted by the server, unknown to the attacker)</span><input id="po-secret" value="Transfer approved. Card PIN 4921, expires 08/29."></label>
-        <div class="plain-out" id="po-out" style="margin-top:12px;min-height:0" aria-live="polite"></div>
-        <dl class="kv" id="po-stats" style="margin-top:12px"></dl>
-      </div>
-    </div>
-
-    <h3 class="sub">Correct usage</h3>
-    <div class="cards">
-      <article class="card">
-        <div class="card__head"><h3>Rules</h3></div>
-        <div class="card__body"><ul class="points" style="margin:0">
-          <li>Use an <b>authenticated</b> mode: GCM, or Encrypt-then-MAC. Never a bare mode.</li>
-          <li><b>Never ECB</b> for more than one block.</li>
-          <li><b>Never reuse a nonce</b> under one key (CTR, GCM).</li>
-          <li>CBC IVs must be <b>random</b>, not just unique.</li>
-          <li><b>Check the tag before decrypting</b>, in constant time, with one uniform error.</li>
-          <li>MAC the IV too, and use <b>separate keys</b> for encryption and MAC.</li>
-        </ul></div>
-      </article>
-      <article class="card">
-        <div class="card__head"><h3>Which of the three?</h3></div>
-        <div class="card__body" style="padding:0"><div class="tbl-wrap" style="margin:0;border:0"><table>
-          <thead><tr><th></th><th>GCM</th><th>CBC + HMAC</th><th>CTR + HMAC</th></tr></thead>
-          <tbody>
-            <tr><th>Speed</th><td>fastest with hardware</td><td>slowest</td><td>middle</td></tr>
-            <tr><th>Nonce reused</th><td class="no">plaintext and tag key leak</td><td>only equal prefixes leak</td><td>plaintext leaks, tags hold</td></tr>
-            <tr><th>Keys</th><td>one</td><td>two</td><td>two</td></tr>
-            <tr><th>Used in</th><td>TLS 1.3, SSH, IPsec</td><td>TLS 1.2 (RFC 7366)</td><td>custom protocols</td></tr>
-          </tbody>
-        </table></div></div>
-      </article>
-    </div>
   </section>
 
   <section class="blk" id="code">
     <h2>Code</h2>
-    <p class="lead">All modes are our own, built on the same AES block function. Pseudocode first; the second tab prints the JavaScript this page runs.</p>
-    <div class="listing" data-title="Confidentiality-only modes" data-src="CL.modes.cbcEncrypt,CL.modes.cbcDecrypt,CL.modes.cfbEncrypt,CL.modes.ofbXor,CL.modes.ctrXor">
+    <p class="lead">All four modes are our own code, built on the same AES block function. Pseudocode first; the second tab prints the JavaScript this page runs.</p>
+    <div class="listing" data-title="ECB and CBC" data-src="CL.modes.ecbRaw,CL.modes.cbcEncrypt,CL.modes.cbcDecrypt">
 <script type="text/plain">
+function ECB_Encrypt(K, P)                // P padded with PKCS#7 to whole blocks
+  for i ← 1 to n do  C[i] ← E_K(P[i])     // every block on its own: equal in, equal out
+
 function CBC_Encrypt(K, IV, P)            // P padded with PKCS#7 to whole blocks
   C[0] ← IV
   for i ← 1 to n do  C[i] ← E_K(P[i] ⊕ C[i−1])   // chaining: sequential
@@ -177,56 +139,23 @@ function CBC_Encrypt(K, IV, P)            // P padded with PKCS#7 to whole block
 
 function CBC_Decrypt(K, IV, C)
   for i ← 1 to n do  P[i] ← D_K(C[i]) ⊕ C[i−1]   // parallel: every C[i] is known
-  return Unpad(P)                         // ← this check is the padding oracle
-
-function CFB_Encrypt(K, IV, P)            // self-synchronising stream mode
+  return Unpad(P)
+</script>
+    </div>
+    <div class="listing" data-title="CFB and OFB" data-src="CL.modes.cfbEncrypt,CL.modes.cfbDecrypt,CL.modes.ofbXor">
+<script type="text/plain">
+function CFB_Encrypt(K, IV, P)            // self-synchronising stream mode, no padding
+  C[0] ← IV
   for i ← 1 to n do  C[i] ← P[i] ⊕ E_K(C[i−1])
+
+function CFB_Decrypt(K, IV, C)
+  for i ← 1 to n do  P[i] ← C[i] ⊕ E_K(C[i−1])   // only the AES encryption direction is needed
 
 function OFB(K, IV, data)                 // keystream independent of the data
   S ← IV
   for i ← 1 to n do  S ← E_K(S);  out[i] ← data[i] ⊕ S
-
-function CTR(K, ctr, data)                // same function encrypts and decrypts
-  for i ← 1 to n do  out[i] ← data[i] ⊕ E_K(ctr + i − 1)   // fully parallel
+  return out                              // the same function encrypts and decrypts
 </script>
-    </div>
-    <div class="listing" data-title="AES-GCM" data-src="CL.modes.gcmCore,CL.modes.gcmDecrypt,CL.modes.gmulH">
-<script type="text/plain">
-function GCM_Encrypt(K, IV, P, A)         // IV: 96 bits, A: associated data
-  H  ← E_K(0^128)                         // hash key
-  J0 ← IV ‖ 0^31 ‖ 1
-  C  ← CTR(K, J0 + 1, P)                  // 32-bit counter increment
-  S  ← GHASH_H(A ‖ pad ‖ C ‖ pad ‖ len64(A) ‖ len64(C))
-  T  ← S ⊕ E_K(J0)                        // 128-bit tag
-  return (C, T)
-
-function GHASH_H(X[1..m])                 // Horner's rule in GF(2^128)
-  Y ← 0
-  for i ← 1 to m do  Y ← (Y ⊕ X[i]) · H   // · = carry-less multiply mod x^128 + x^7 + x^2 + x + 1
-  return Y
-
-function GCM_Decrypt(K, IV, C, A, T)
-  recompute T' over (A, C)
-  if T' ≠ T (constant-time) then return ⊥ // nothing is decrypted or released
-  return CTR(K, J0 + 1, C)
-</script>
-    </div>
-    <div class="listing" data-title="Encrypt-then-MAC (CBC + HMAC, CTR + HMAC)" data-src="CL.modes.etm,CL.modes.verifyThen">
-<script type="text/plain">
-function EtM_Encrypt(K_enc, K_mac, P)
-  IV ← random(16)
-  C  ← Mode_Encrypt(K_enc, IV, P)         // CBC or CTR
-  T  ← HMAC-SHA256(K_mac, IV ‖ C)         // MAC covers the IV too
-  return (IV, C, T)
-
-function EtM_Decrypt(K_enc, K_mac, IV, C, T)
-  if not ConstantTimeEqual(HMAC(K_mac, IV ‖ C), T) then return ⊥
-  return Mode_Decrypt(K_enc, IV, C)       // padding is only checked on authentic data
-</script>
-    </div>
-    <div class="panel">
-      <div class="panel__head"><h4>Is our code correct? NIST test vectors and the browser's own AES</h4><button class="btn btn--go" id="st-run" type="button">Run check</button></div>
-      <div class="panel__body"><div id="st-status"></div><div class="tbl-wrap" id="st-table" style="margin-bottom:0;display:none"></div></div>
     </div>
   </section>
 </main>

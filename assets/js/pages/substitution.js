@@ -1,5 +1,4 @@
-/* Bonus page logic: live substitution breaker with animation, English statistics,
- * Caesar χ² attack, and the success-rate-vs-length experiment. */
+/* Bonus page logic: live substitution breaker (frequency analysis + quadgram hill climbing). */
 (function () {
   'use strict';
   var UI = CL.ui, U = CL.util, CH = CL.charts, P = CH.PALETTE, S = CL.subst, E = CL.data.english;
@@ -7,13 +6,6 @@
   var $ = function (id) { return document.getElementById(id); };
   var A = S.ALPHA;
   function pct(v) { return v === 1 ? '100%' : (v * 100).toFixed(1) + '%'; }
-
-  // ------------------------------------------------------------------ statistics
-  CH.bars($('ch-english'), {
-    categories: A.split(''), series: [{ name: 'English', color: P.s1, values: E.letterFreq }],
-    y: { label: '% of letters', fmt: function (v) { return v + '%'; } },
-    tipFmt: function (v) { return v.toFixed(2) + '%'; }, height: 250, maxBar: 14, aria: 'English letter frequencies'
-  });
 
   // ------------------------------------------------------------------ live attack
   var SAMPLE = 'In the summer of 1586 Mary, Queen of Scots, wrote to Anthony Babington in a cipher she believed was safe. ' +
@@ -81,7 +73,7 @@
     var ct = $('sp-ct').value, C = S.letters(ct);
     if (C.length < 20) { status.error('Need at least 20 letters of ciphertext.'); return; }
     var solver = new S.Solver(ct), n = C.length - 3, k = known(), t0 = performance.now(), trace = [], frame = 0, me = { cancel: false };
-    var truth = k ? S.textScore(state.pt) / n : null, budget = +$('sp-speed').value;
+    var truth = k ? S.textScore(state.pt) / n : null, budget = 900;
     var freqAcc = k ? S.accuracy(state.pt, ct, S.decToKey(solver.freqDec)) : null;
     run = me; $('sp-go').disabled = true;
     var push = function () { var c = solver.current(); trace.push({ iter: solver.iter, cur: c.score / n, best: Math.max(solver.best.score, c.score) / n }); };
@@ -118,66 +110,4 @@
   $('sp-ct').addEventListener('input', function () { rankChart(); });
   encryptNew();
   breakIt();
-
-  // ------------------------------------------------------------------ Caesar
-  function caesar() {
-    var sh = +$('cz-shift').value; $('cz-val').textContent = sh;
-    var pt = $('sp-pt').value || SAMPLE, ct = S.caesar(pt, sh), res = S.caesarCrack(ct);
-    var best = res.reduce(function (a, b) { return b.chi2 < a.chi2 ? b : a; }), sorted = res.slice().sort(function (a, b) { return a.chi2 - b.chi2; });
-    $('cz-out').innerHTML = [['Ciphertext', '<code>' + UI.esc(ct.slice(0, 90)) + '…</code>'],
-      ['Smallest <i class="nc">χ²</i>', 'shift <b>' + best.shift + '</b> (χ² = ' + best.chi2.toFixed(1) + '; next best ' + sorted[1].chi2.toFixed(0) + ' at shift ' + sorted[1].shift + ') ' + (best.shift === sh ? '<span class="yes">✓ correct</span>' : '<span class="no">✗</span>')],
-      ['Decrypted', '<code>' + UI.esc(S.caesar(ct, (26 - best.shift) % 26).slice(0, 90)) + '…</code>']].map(function (r) { return '<dt>' + r[0] + '</dt><dd>' + r[1] + '</dd>'; }).join('');
-    CH.bars($('ch-chi'), { categories: res.map(function (r) { return String(r.shift); }), series: [{ name: 'χ² against English', color: P.s2, values: res.map(function (r) { return r.chi2; }) }],
-      y: { log: true, label: 'χ² (log scale)', fmt: function (v) { return v >= 1000 ? v / 1000 + 'k' : String(v); } }, height: 230, maxBar: 18, tipFmt: function (v) { return v.toFixed(1); }, aria: 'Chi squared by shift' });
-  }
-  $('cz-shift').addEventListener('input', caesar);
-  caesar();
-
-  // ------------------------------------------------------------------ experiment
-  var LENS = [30, 50, 75, 100, 150, 200, 300, 500], TRIALS = 8, rows = [], st = UI.status($('status'));
-  st.set('Ready. 64 ciphertexts from 30 to 500 letters; takes a few seconds.');
-  CH.empty($('ch-acc'), 'Accuracy curves appear as lengths complete.');
-  function drawExp() {
-    var ls = rows.map(function (r) { return r.len; });
-    CH.line($('ch-acc'), {
-      series: [
-        { id: 'acc', name: 'Hill climbing, mean accuracy', short: 'Hill climbing', color: P.s1, points: rows.map(function (r) { return { x: r.len, y: r.acc * 100 }; }) },
-        { id: 'solved', name: 'Passages fully broken (≥ 99%)', short: 'Fully broken', color: P.s3, dash: true, points: rows.map(function (r) { return { x: r.len, y: r.solved * 100 }; }) },
-        { id: 'freq', name: 'Frequency analysis only', short: 'Frequency only', color: P.s2, points: rows.map(function (r) { return { x: r.len, y: r.freq * 100 }; }) }
-      ],
-      x: { log: true, label: 'Ciphertext length (letters)', ticks: ls.length > 1 ? ls : [ls[0] / 2, ls[0] * 2], fmt: function (v) { return String(v); } },
-      y: { label: 'Letters correct (%)', zero: false, min: 0, max: 100, fmt: function (v) { return v + '%'; } }, height: 320,
-      tipFmt: function (v) { return v.toFixed(1) + '%'; }, tipTitle: function (v) { return v + ' letters'; }, aria: 'Accuracy vs length'
-    });
-    UI.renderTable($('acc-table'), [
-      { key: 'len', label: 'Letters', cls: 'r' }, { key: 'acc', label: 'Hill climbing (mean)', cls: 'r', fmt: pct, hl: function (r) { return r.acc >= 0.95; } },
-      { key: 'min', label: 'Worst passage', cls: 'r', fmt: pct }, { key: 'solved', label: 'Fully broken', cls: 'r', fmt: function (v) { return Math.round(v * 100) + '%'; } },
-      { key: 'freq', label: 'Frequency only', cls: 'r', fmt: pct }, { key: 'ms', label: 'Median time', cls: 'r', fmt: CH.fmtMs }
-    ], rows);
-  }
-  function findings() {
-    if (!rows.length) return;
-    var out = [], first95 = rows.find(function (r) { return r.acc >= 0.95; }), allSolved = rows.find(function (r, i) { return rows.slice(i).every(function (q) { return q.solved === 1; }); });
-    var lo = rows[0], hi = rows[rows.length - 1], fmax = Math.max.apply(null, rows.map(function (r) { return r.freq; }));
-    if (first95) out.push('<b>Enough ciphertext:</b> mean accuracy first reached 95% at <em>' + first95.len + ' letters</em> (' + pct(first95.acc) + ')' + (allSolved ? '; every passage was broken completely from <em>' + allSolved.len + ' letters</em> on.' : '.'));
-    out.push('At ' + lo.len + ' letters the breaker averaged <em>' + pct(lo.acc) + '</em>' + (lo.len < 60 ? ': close to the 28-letter unicity distance many keys give English-looking text, and the model cannot tell them apart.' : '.'));
-    out.push('Frequency analysis alone never exceeded <em>' + pct(fmax) + '</em>. Letter counts identify the commonest letters but not the order of the close ones, so the quadgram search does the real work.');
-    out.push('At ' + hi.len + ' letters a complete break took a median of <em>' + CH.fmtMs(hi.ms) + '</em>, out of a key space of 2<sup>88</sup>.');
-    UI.findings($('findings-out'), out);
-  }
-  $('run').addEventListener('click', async function () {
-    var lens = LENS;
-    rows = []; this.disabled = true; $('stop').disabled = false;
-    var t0 = performance.now();
-    try {
-      await UI.task('subst.experiment', { lengths: lens, trials: TRIALS, maxRestarts: 40 }, function (p) {
-        if (p.row) { rows.push(p.row); drawExp(); findings(); }
-        if (p.label) st.set('Breaking ' + p.label, p.total ? p.done / p.total : null);
-      });
-      st.done('Done in ' + ((performance.now() - t0) / 1000).toFixed(1) + ' s · ' + rows.length * TRIALS + ' ciphertexts broken');
-    } catch (e) { st.error(e.message === 'Stopped' ? 'Stopped. Partial results are kept.' : 'Error: ' + e.message); }
-    drawExp(); findings();
-    this.disabled = false; $('stop').disabled = true;
-  });
-  $('stop').addEventListener('click', function () { UI.stopTasks(); });
 })();

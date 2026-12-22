@@ -18,14 +18,13 @@
       <h1>Breaking the substitution cipher</h1>
       <p class="phead__ask">Break a classical substitution cipher. <b>Assumption:</b> ciphertext-only attack on English text; only letters are substituted, spaces and punctuation are kept.</p>
     </div>
-    <nav class="jump" aria-label="On this page"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#measure">Measurements</a><a href="#code">Code</a></nav>
+    <nav class="jump" aria-label="On this page"><a href="#demo">Demo</a><a href="#how">How it works</a><a href="#code">Code</a></nav>
   </div>
 
   <section class="demo" id="demo">
     <div class="demo__head">
       <div class="demo__title"><span class="live">Live</span>Recover the key from the ciphertext alone</div>
       <div class="btn-row">
-        <select id="sp-speed" aria-label="Animation speed"><option value="150">Slow</option><option value="900" selected>Fast</option><option value="0">Instant</option></select>
         <button class="btn" id="sp-enc" type="button">New key and encrypt</button>
         <button class="btn btn--go" id="sp-go" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Break it</button>
       </div>
@@ -66,10 +65,7 @@
       <article class="card">
         <div class="card__head"><h3>Step 1 · Frequency analysis</h3><span class="meta">first guess</span></div>
         <div class="card__body">
-          <div class="charts-2">
-            <figure style="margin:0"><p class="cond-line">English letter frequencies (training corpus, 3.18 million letters)</p><div id="ch-english"></div></figure>
-            <figure style="margin:0"><p class="cond-line" id="rank-cond">Sorted by frequency: English vs this ciphertext</p><div id="ch-rank"></div></figure>
-          </div>
+          <figure style="margin:0"><p class="cond-line" id="rank-cond">Sorted by frequency: English vs this ciphertext</p><div id="ch-rank"></div></figure>
           <ul class="points">
             <li>Map the commonest cipher letter to E, the next to T, and so on.</li>
             <li>Gets the top letters right but confuses close neighbours (H, R, S, N, I). On its own it reads badly; it is the starting point for step 3.</li>
@@ -99,31 +95,6 @@
       </article>
     </div>
 
-    <h3 class="sub">Special case: the Caesar shift</h3>
-    <div class="panel">
-      <div class="panel__head"><h4>Only 25 keys, so score every one with <i class="nc">χ²</i> against English</h4>
-        <label class="field" style="grid-auto-flow:column;align-items:center;gap:10px"><span class="lbl">Shift</span><input type="range" id="cz-shift" min="1" max="25" value="7" style="width:160px"><b id="cz-val">7</b></label>
-      </div>
-      <div class="panel__body">
-        <dl class="kv" id="cz-out" style="margin-bottom:10px"></dl>
-        <div id="ch-chi"></div>
-      </div>
-    </div>
-  </section>
-
-  <section class="blk" id="measure">
-    <h2>Measurements</h2>
-    <p class="lead">How much ciphertext does the attack need? Eight passages from a novel the model was <b>not</b> trained on are cut to each length, encrypted with fresh random keys and broken.</p>
-    <div class="panel">
-      <div class="panel__head"><h4>Success rate vs ciphertext length</h4>
-        <div class="btn-row"><button class="btn btn--go" id="run" type="button"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M2 1l9 5-9 5z" fill="currentColor"/></svg>Run</button><button class="btn" id="stop" type="button" disabled>Stop</button></div>
-      </div>
-      <div class="panel__body"><div id="status"></div></div>
-    </div>
-    <figure><p class="cond-line">Mean over held-out passages · log length axis</p><div id="ch-acc"></div></figure>
-    <h3 class="sub">What this run shows</h3>
-    <div id="findings-out"><p class="muted">Run the experiment: the findings are written from your numbers.</p></div>
-    <details class="more"><summary>All results</summary><div class="tbl-wrap" id="acc-table"><table><tbody><tr><td class="muted">No results yet.</td></tr></tbody></table></div></details>
   </section>
 
   <section class="blk" id="code">

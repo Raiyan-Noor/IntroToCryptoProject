@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Q2 · RSA vs ECC · CSE721 cryptography project</title>
-<meta name="description" content="Live demo: RSA and elliptic-curve keys generated from scratch at the same security level, then used to encrypt and sign. Key size and speed compared at five NIST levels.">
+<meta name="description" content="Live demo: RSA and elliptic-curve keys generated from scratch at the same security level, then used to encrypt and decrypt. Key size and speed compared at five NIST levels.">
 <link rel="preload" href="assets/fonts/archivo-var-latin.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="stylesheet" href="assets/css/datasheet.css">
 <link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
@@ -34,7 +34,7 @@
         <option value="192">192-bit · RSA-7680 vs P-384 (bundled RSA key)</option>
         <option value="256">256-bit · RSA-15360 vs P-521 (bundled RSA key)</option>
       </select></label>
-      <label class="field"><span class="lbl">Message to encrypt and sign</span><input type="text" id="pg-in" value="Elliptic curves give the same security as RSA with much shorter keys."></label>
+      <label class="field"><span class="lbl">Message to encrypt</span><input type="text" id="pg-in" value="Elliptic curves give the same security as RSA with much shorter keys."></label>
     </div>
     <div class="demo__body">
       <div class="keys">
@@ -50,7 +50,7 @@
       <div class="tbl-wrap cmp" id="cmp"></div>
       <div id="pg-status"></div>
     </div>
-    <div class="demo__foot">Public keys shown in hex at true relative size. RSA: Miller–Rabin primes, OAEP, CRT, PKCS#1 signatures. ECC: EC-ElGamal encryption, ECDSA signatures. All on JavaScript <code>BigInt</code>.</div>
+    <div class="demo__foot">Public keys shown in hex at true relative size. RSA: Miller–Rabin primes, OAEP padding, CRT decryption. ECC: EC-ElGamal encryption. All on JavaScript <code>BigInt</code>, no crypto library.</div>
   </section>
 
   <section class="blk" id="how">
@@ -63,8 +63,8 @@
           <div class="fig-frame" data-diagram="rsa-flow"></div>
           <ul class="points">
             <li>Key generation: two random primes found with <b>Miller–Rabin</b>. Slow, and slower as keys grow.</li>
-            <li>Encrypt / verify: m<sup>e</sup> mod n with e = 65537, just 17 multiplications: <b>fast</b>.</li>
-            <li>Decrypt / sign: c<sup>d</sup> with a full-length d: <b>slow</b>. The CRT trick makes it about 3–4× faster.</li>
+            <li>Encrypt: m<sup>e</sup> mod n with e = 65537, just 17 multiplications: <b>fast</b>.</li>
+            <li>Decrypt: c<sup>d</sup> with a full-length d: <b>slow</b>. The CRT trick makes it about 3–4× faster.</li>
           </ul>
         </div>
       </article>
@@ -75,28 +75,8 @@
           <ul class="points">
             <li>Key generation: a random scalar d and one multiplication Q = d·G: <b>fast</b>.</li>
             <li>k·G by double-and-add, the same idea as square-and-multiply, on numbers 6–30× shorter than RSA's.</li>
-            <li>Encryption: EC-ElGamal (C<sub>1</sub>, C<sub>2</sub>) = (k·G, M + k·Q). Signatures: ECDSA.</li>
+            <li>Encryption: EC-ElGamal (C<sub>1</sub>, C<sub>2</sub>) = (k·G, M + k·Q); decryption M = C<sub>2</sub> − d·C<sub>1</sub>.</li>
           </ul>
-        </div>
-      </article>
-    </div>
-
-    <h3 class="sub">Point addition: drag P and Q</h3>
-    <div class="cards">
-      <article class="card">
-        <div class="card__head"><h3 class="nc">y² = x³ − 2x + 2 over the reals</h3></div>
-        <div class="card__body">
-          <div id="ec-real" style="touch-action:none"></div>
-          <label class="chk" style="margin-top:12px"><input type="checkbox" id="ec-double">Double P (tangent line)</label>
-          <dl class="kv" id="ec-real-out" style="margin-top:12px"></dl>
-        </div>
-      </article>
-      <article class="card">
-        <div class="card__head"><h3 class="nc">The same rule over F<sub>97</sub></h3></div>
-        <div class="card__body">
-          <div id="ec-finite"></div>
-          <label class="field" style="margin:12px 0"><span class="lbl">Scalar <i class="nc">k</i>: path G, 2G, … k·G</span><input type="range" id="ec-k" min="1" max="20" value="6"></label>
-          <dl class="kv" id="ec-finite-out"></dl>
         </div>
       </article>
     </div>
@@ -107,7 +87,7 @@
 
   <section class="blk" id="measure">
     <h2>Measurements</h2>
-    <p class="lead">For each level: RSA key generation is timed over three runs (the prime search is random), then every operation is timed on a 16-byte message, the size of an AES key. The 192- and 256-bit RSA keys took minutes to generate, so they were made offline with the same code and are bundled.</p>
+    <p class="lead">For each level: RSA key generation is timed over three runs (the prime search is random), then encryption and decryption are timed on a 16-byte message, the size of an AES key. The 192- and 256-bit RSA keys took minutes to generate, so they were made offline with the same code and are bundled.</p>
     <div class="panel">
       <div class="panel__head"><h4>Benchmark</h4>
         <div class="btn-row">
@@ -118,10 +98,7 @@
       <div class="panel__body"><div id="status"></div></div>
     </div>
     <figure><p class="cond-line">Key generation · log scale · † RSA key generated offline</p><div id="ch-keygen"></div></figure>
-    <div class="charts-2">
-      <figure><p class="cond-line">Encrypt and decrypt one block · RSA-OAEP vs EC-ElGamal · log scale</p><div id="ch-encdec"></div></figure>
-      <figure><p class="cond-line">Sign and verify · RSA PKCS#1 v1.5 vs ECDSA · log scale</p><div id="ch-sign"></div></figure>
-    </div>
+    <figure><p class="cond-line">Encrypt and decrypt one block · RSA-OAEP vs EC-ElGamal · log scale</p><div id="ch-encdec"></div></figure>
     <h3 class="sub">What this run shows</h3>
     <div id="findings-out"><p class="muted">Run the benchmark: the findings are written from your numbers.</p></div>
     <details class="more"><summary>All measurements</summary><div class="tbl-wrap" id="ops-table"><table><tbody><tr><td class="muted">No results yet.</td></tr></tbody></table></div></details>
@@ -210,7 +187,7 @@ function ScalarMult(k, P)                 // left-to-right double-and-add
   return ToAffine(R)                     // a single modular inversion at the end
 </script>
     </div>
-    <div class="listing" data-title="EC-ElGamal and ECDSA" data-src="CL.ecc.Curve.prototype.encodePoint,CL.ecc.Curve.prototype.elgamalEncrypt,CL.ecc.Curve.prototype.elgamalDecrypt,CL.ecc.Curve.prototype.sign,CL.ecc.Curve.prototype.verify">
+    <div class="listing" data-title="EC-ElGamal encryption" data-src="CL.ecc.Curve.prototype.encodePoint,CL.ecc.Curve.prototype.elgamalEncrypt,CL.ecc.Curve.prototype.elgamalDecrypt">
 <script type="text/plain">
 function Encode(m)                        // Koblitz: map bytes to a curve point
   for j ← 0 to 255 do
@@ -223,21 +200,7 @@ function ElGamal_Encrypt(Q, m)            // Q = d·G is the public key
 
 function ElGamal_Decrypt(d, C1, C2)
   return Decode(C2 − d·C1)               // d·C1 = d·k·G = k·Q
-
-function ECDSA_Sign(d, msg)
-  e ← SHA256(msg);  k ← random;  r ← (k·G).x mod n
-  s ← k⁻¹ · (e + r·d) mod n
-  return (r, s)
-
-function ECDSA_Verify(Q, msg, r, s)
-  w ← s⁻¹ mod n
-  X ← (e·w)·G + (r·w)·Q                  // Shamir's trick: one shared doubling chain
-  return X.x mod n = r
 </script>
-    </div>
-    <div class="panel">
-      <div class="panel__head"><h4>Is our code correct? Check it against the browser's own crypto</h4><button class="btn btn--go" id="st-run" type="button">Run check</button></div>
-      <div class="panel__body"><div id="st-status"></div><div class="tbl-wrap" id="st-table" style="margin-bottom:0;display:none"></div></div>
     </div>
   </section>
 </main>
